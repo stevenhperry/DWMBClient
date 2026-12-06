@@ -144,6 +144,10 @@ namespace DWMB_AIO
             if (DWMBClient.Deregister(this.txtRegCode.Text))
             {
                 //success
+                // The code belonged to the registration just removed and is no longer valid
+                // (issue #37). Cleared only now, after it was used as the deregistration token
+                // above; on failure it's kept so a retried Deregister still has it.
+                txtRegCode.Clear();
                 MessageBox.Show("Successfully deregistered and stopped capturing!");
                 UnlockInputs();
             }

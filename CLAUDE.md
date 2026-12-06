@@ -152,7 +152,10 @@ organized into folders that map to sub-namespaces:
    arms a timer that re-POSTs that same message every 60s until the alarm stops —
    see the Repeat Discord ping bullet below.
 9. **Pause** stops capture; **Deregister** stops capture and calls
-   `/api/v1/deregister`, then unlocks the inputs. Both also lock the alarm controls
+   `/api/v1/deregister`, then unlocks the inputs and clears the registration-code
+   textbox. The textbox text *is* the deregistration token, so it's cleared only
+   after a successful call; on failure it's kept so a retry still has it. (Pause
+   leaves it alone — the client is still registered.) Both also lock the alarm controls
    (see the Alarm controls bullet below) and, as a consequence, silence a sounding
    alarm — with it any in-progress taskbar flash and the repeat loop, which hangs off
    `AlarmPlayer.StateChanged`. Leaving the alarm sounding while its Silence button is
