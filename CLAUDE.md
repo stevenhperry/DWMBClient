@@ -124,7 +124,8 @@ organized into folders that map to sub-namespaces:
 1. User enters callsign + registration code and clicks **Start**.
 2. `DWMBClient.MainApp` validates the callsign, then `ApiManager.Register` hits
    `/api/v1/register`. A successful registration starts a heartbeat timer
-   (`~55s`, endpoint `/api/v1/heartbeat`).
+   (`~15s`, endpoint `/api/v1/heartbeat`), which also detects a registration
+   removed server-side (see Remote deregistration below).
 3. `DWMBClient.BeginCapture` picks a capture device (via `ConnectionManager`),
    applies the BPF filter `tcp port 6809`, and starts non-blocking capture.
 4. `OnIncomingFsdPacket` extracts the TCP payload, splits it into FSD lines, and
@@ -135,7 +136,9 @@ organized into folders that map to sub-namespaces:
    seconds are dropped.
 6. `ApiManager.ForwardMessage` POSTs the message to `/api/v1/messaging`.
 7. **Pause** stops capture; **Deregister** stops capture and calls
-   `/api/v1/deregister`, then unlocks the inputs.
+   `/api/v1/deregister`, then unlocks the inputs. Deregistering via the bot's
+   `remove` DM (or server-side expiry) does the same automatically, within about
+   one heartbeat.
 
 ## Conventions & gotchas
 
@@ -165,6 +168,20 @@ organized into folders that map to sub-namespaces:
   (capture is restartable). Device selection uses a WPF dialog
   (`DeviceSelectionWindow`) when more than one adapter is present, and fails with a
   user-facing error when none is found.
+- **Remote deregistration (issue #36):** the server can't push to the client, so
+  the client learns its registration is gone (bot `remove` DM, or 24h expiry) from
+  its own requests. The server answers `/heartbeat`, `/messaging` and
+  `/deregister` for an unknown token with HTTP **404 and a JSON body containing
+  `"registered": false`**; `ApiManager.IsTokenNotRegistered` requires *both*, so a
+  proxy's HTML 404, a wrong/placeholder server URL, a 429 or a 5xx never tears a
+  session down. Heartbeat/forward detections raise `ApiManager.RemoteDeregistered`
+  (once per instance) on a background thread; `DWMBClient` ignores signals from a
+  stale `ApiManager`, and `MainWindow` marshals to the UI thread to `Stop()`,
+  unlock inputs and show a dialog — teardown runs on the UI thread so it can't race
+  the buttons over the capture device. `Deregister` treats that 404 as success
+  (already gone). Heartbeats are off while paused (issue #9), so a removal during a
+  pause only surfaces as a failed registration on the next Start, which also
+  unlocks the inputs.
 - **Npcap check:** `MainWindow`'s constructor calls `CheckNpcapInstalled()`, which
   uses `DWMB.FsdDetection.PcapDriverCheck.IsAvailable()` to probe for a working
   capture driver (via `SharpPcap.CaptureDeviceList.Instance` — SharpPcap has no
