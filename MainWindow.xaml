@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:DWMB_AIO"
         mc:Ignorable="d"
-        Title="DWMB" Width="600" Icon="/DWMB32.png" Height="430">
+        Title="DWMB" Width="600" Icon="/DWMB32.png" Height="430" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen">
     <Grid Background="WhiteSmoke">
         <!-- Header -->
         <TextBlock Text="DWMB" FontSize="36" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="270,74,0,0"/>
@@ -25,11 +25,15 @@
                 ToolTip="Open my Ko‑fi page">
             <Image Source="/kofi_qrcode.png" Stretch="Uniform"/>
         </Button>
-        <Grid HorizontalAlignment="Left" Height="51" Margin="102,196,0,0" VerticalAlignment="Top" Width="464">
-            <TextBox x:Name="txtCallsign" Width="100" Height="20" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
+        <Grid HorizontalAlignment="Left" Height="51" Margin="100,196,0,0" VerticalAlignment="Top" Width="464">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="231*"/>
+                <ColumnDefinition Width="233*"/>
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="txtCallsign" Width="100" Height="20" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,7" CharacterCasing="Upper"/>
             <Label Content="Callsign" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="24,0,0,25"/>
-            <TextBox x:Name="txtRegCode" Width="324" Height="20" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="130,24,0,0"/>
-            <Label Content="Registration Code" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="248,0,0,25"/>
+            <TextBox x:Name="txtRegCode" Width="324" Height="20" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="130,24,0,0" Grid.ColumnSpan="2"/>
+            <Label Content="Registration Code" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="17,0,0,25" Grid.Column="1"/>
 
 
         </Grid>
@@ -128,9 +132,9 @@
 
 
         <!-- Buttons -->
-        <Button Name="btnStart" Content="Start" Width="100" Height="40" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="104,245,0,0" Click="btnStart_Click" ToolTip="Register and start forwarding!"/>
+        <Button Name="btnStart" Content="Start" Width="100" Height="40" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="100,245,0,0" Click="btnStart_Click" ToolTip="Register and start forwarding!"/>
         <Button Name="btnStop" Content="Pause" Width="100" Height="40" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="250,245,0,0" Click="btnStop_Click" ToolTip="Pause / stop capturing and forwarding."/>
-        <Button Name="btnDeregister" Content="Deregister" Height="40" VerticalAlignment="Top" Margin="404,245,0,0" Click="btnDeregister_Click" ToolTip="Disconnect from the bot." HorizontalAlignment="Left" Width="100"/>
+        <Button Name="btnDeregister" Content="Deregister" Height="40" VerticalAlignment="Top" Margin="400,245,0,0" Click="btnDeregister_Click" ToolTip="Disconnect from the bot." HorizontalAlignment="Left" Width="100"/>
         <!-- Test button for debugging purposes -->
         <!--
         <Button Name="btnTest" Content="Server Test" Width="75" Height="20" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,5" Click="btnTest_Click" Grid.ColumnSpan="2" ToolTip="Run a simple test."/>
