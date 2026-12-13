@@ -27,6 +27,10 @@ namespace DWMB_AIO
             // Surface forwarding failures raised on the capture thread (issue #8).
             DWMBClient.ForwardStatusChanged += OnForwardStatusChanged;
 
+            // Stop and unlock when the registration is removed server-side, e.g. via the
+            // bot's `remove` command or expiry (issue #36).
+            DWMBClient.RemoteDeregistered += OnRemoteDeregistered;
+
             UpdateStatus(DWMBClient.IsRegistered, DWMBClient.IsCapturing); //force false on registration since we used dummy values.
 
         }
@@ -81,7 +85,15 @@ namespace DWMB_AIO
                 {
                     // Registration (or validation) failed — show a descriptive error and stop further processing.
                     MessageBox.Show(result.Error ?? "Unknown error during startup.", "DWMB - Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                    // Do not LockInputs or UpdateStatus beyond showing the error.
+                    // Don't LockInputs. But if this was a restart after Pause (inputs still
+                    // locked from the earlier session) and the registration is now gone —
+                    // e.g. removed via the bot while paused, when no heartbeats run to notice
+                    // (issue #36) — unlock so the user can enter a fresh code.
+                    if (DWMBClient.IsRegistered != true)
+                    {
+                        UnlockInputs();
+                    }
+                    UpdateStatus(DWMBClient.IsRegistered, DWMBClient.IsCapturing);
                     return;
                 }
 
@@ -198,6 +210,31 @@ namespace DWMB_AIO
         }
 
         /// <summary>
+        /// Handles <see cref="DWMBClient.RemoteDeregistered"/>, raised on the heartbeat-timer
+        /// or capture thread when the server reports this client's registration no longer
+        /// exists (issue #36). All teardown runs on the UI thread so it serializes with the
+        /// Start/Pause/Deregister buttons instead of racing them over the capture device.
+        /// </summary>
+        private void OnRemoteDeregistered()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                DWMBClient.HandleRemoteDeregistration();
+                UnlockInputs();
+                UpdateStatus(DWMBClient.IsRegistered, DWMBClient.IsCapturing);
+
+                MessageBox.Show(
+                    "Your DWMB registration has ended. This happens when you send 'remove' to the " +
+                    "DWMB bot on Discord, or when a registration expires (after 24 hours).\n\n" +
+                    "Capture has been stopped. To start again, DM 'register' to the bot for a new " +
+                    "code, enter it here, and click Start.",
+                    "DWMB - Deregistered",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }));
+        }
+
+        /// <summary>
         /// Renders the message-forwarding health: green "OK" while capturing with no
         /// failures, red "N failed" (with the last error in the tooltip) once any forward
         /// has failed, and a neutral idle state otherwise.
@@ -308,6 +345,44 @@ namespace DWMB_AIO
         /// </summary>
         public static event Action? ForwardStatusChanged;
 
+        /// <summary>
+        /// Raised when the active session's registration was removed server-side (bot
+        /// `remove` or expiry — issue #36). Raised on a background thread (heartbeat timer
+        /// or capture thread), so subscribers must marshal to the UI thread, and should then
+        /// call <see cref="HandleRemoteDeregistration"/> there to stop capture.
+        /// </summary>
+        public static event Action? RemoteDeregistered;
+
+        /// <summary>
+        /// Subscribed to each <see cref="ApiManager.RemoteDeregistered"/> as it's created.
+        /// Ignores signals from an ApiManager that is no longer the active one (left over
+        /// from an earlier Start), so a stale instance can't tear down the current session.
+        /// Doesn't stop capture itself: <see cref="Stop"/> touches the capture device
+        /// without a lock, so that's left to the UI thread.
+        /// </summary>
+        private static void OnApiManagerRemoteDeregistered(ApiManager source, string detectedVia)
+        {
+            lock (stateLock)
+            {
+                if (!ReferenceEquals(source, am))
+                {
+                    return;
+                }
+            }
+
+            logger.Log($"[REMOTE-DEREGISTER] Registration removed server-side (detected via {detectedVia}); stopping capture.");
+            RemoteDeregistered?.Invoke();
+        }
+
+        /// <summary>
+        /// UI-thread half of remote deregistration: stops capture (if running) and the
+        /// heartbeat. The ApiManager has already marked itself unregistered.
+        /// </summary>
+        public static void HandleRemoteDeregistration()
+        {
+            Stop();
+        }
+
         /// <summary>Returns a consistent snapshot of the current forwarding health.</summary>
         public static (int Failures, string? LastError, DateTime? LastErrorUtc) GetForwardStatus()
         {
@@ -372,6 +447,7 @@ namespace DWMB_AIO
                     // then publish callsign + am together so the capture thread never sees a
                     // mismatched (am, callsign) pair (issue #10).
                     ApiManager newAm = new ApiManager(strRegCode, strCallsignInput, environment);
+                    newAm.RemoteDeregistered += detectedVia => OnApiManagerRemoteDeregistered(newAm, detectedVia);
                     // Log which server this build/session is actually configured to hit.
                     // Not a secret (already recoverable from the compiled assembly) and
                     // essential for diagnosing a build that shipped with the ServerConfig

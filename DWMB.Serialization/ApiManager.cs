@@ -8,6 +8,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
 using Microsoft.Extensions.Configuration.UserSecrets;
 using System.Reflection;
+using System.Net;
+using System.Text.Json;
 
 namespace DWMB_AIO.DWMB.Serialization
 {
@@ -50,6 +52,20 @@ namespace DWMB_AIO.DWMB.Serialization
         /// succeeded or none has been made yet.
         /// </summary>
         public string? LastRegistrationError { get; private set; }
+
+        /// <summary>
+        /// Raised (at most once per instance) when the server reports this client's token
+        /// is no longer registered — e.g. the user sent `remove` to the bot on Discord, or
+        /// the registration expired server-side (issue #36). The argument names what
+        /// detected it ("heartbeat" or "forward"). Raised on whichever thread made the
+        /// request (heartbeat timer or capture thread), so subscribers must marshal to the
+        /// UI thread before touching UI.
+        /// </summary>
+        public event Action<string>? RemoteDeregistered;
+
+        // 0 until RemoteDeregistered has fired; flipped once via Interlocked so concurrent
+        // heartbeat/forward detections can't raise it twice.
+        private int remoteDeregisterSignalled;
 
 
         [SetsRequiredMembers]
@@ -233,6 +249,15 @@ namespace DWMB_AIO.DWMB.Serialization
                 StopHeartbeatTimer();
                 return true;
             }
+            else if (IsTokenNotRegistered(response))
+            {
+                // Already gone server-side (removed via the bot, or expired) before the
+                // user clicked Deregister — the end state they asked for already holds,
+                // so report success rather than "De-registration failed" (issue #36).
+                this.IsRegistered = false;
+                StopHeartbeatTimer();
+                return true;
+            }
             else
             {
                 //MessageBox.Show(string.Format("Error un deregistration rest request.\n{0}", response.Content));
@@ -327,6 +352,13 @@ namespace DWMB_AIO.DWMB.Serialization
             if (response.IsSuccessful)
             {
             }
+            else if (IsTokenNotRegistered(response))
+            {
+                // Registration was removed server-side (bot `remove` / expiry) since the
+                // last heartbeat — no need to wait for the next one to notice (issue #36).
+                SignalRemoteDeregistration("forward");
+                throw new DWMBApiException("[Message forwarding error] Registration no longer exists on the server.");
+            }
             else
             {
                 throw new DWMBApiException(String.Format("[Message forwarding error] {0}", response.Content));
@@ -344,14 +376,70 @@ namespace DWMB_AIO.DWMB.Serialization
             {
                 Console.WriteLine(" -- Heartbeat successful.");
             }
+            else if (IsTokenNotRegistered(response))
+            {
+                // The server no longer knows this token: the user removed it via the bot,
+                // or it expired. Tell the app so it stops capturing (issue #36).
+                Console.WriteLine(" -- Heartbeat: token no longer registered.");
+                SignalRemoteDeregistration("heartbeat");
+            }
             else
             {
                 Console.WriteLine(" -- Heartbeat failed.");
             }
         }
+
+        /// <summary>
+        /// True only for the server's explicit "token not registered" response: HTTP 404
+        /// with a JSON body carrying <c>"registered": false</c>. Deliberately strict so a
+        /// misrouted request (e.g. a reverse proxy's HTML 404, or a wrong/placeholder server
+        /// URL), a 429 rate limit, or a 5xx can never be mistaken for a deregistration and
+        /// tear down a working session.
+        /// </summary>
+        private static bool IsTokenNotRegistered(RestResponse response)
+        {
+            if (response.StatusCode != HttpStatusCode.NotFound || string.IsNullOrWhiteSpace(response.Content))
+            {
+                return false;
+            }
+
+            try
+            {
+                using JsonDocument doc = JsonDocument.Parse(response.Content);
+                return doc.RootElement.ValueKind == JsonValueKind.Object &&
+                       doc.RootElement.TryGetProperty("registered", out JsonElement registered) &&
+                       registered.ValueKind == JsonValueKind.False;
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Marks this instance as no longer registered, stops heartbeats, and raises
+        /// <see cref="RemoteDeregistered"/> — once only, however many requests detect it.
+        /// </summary>
+        private void SignalRemoteDeregistration(string detectedVia)
+        {
+            if (Interlocked.CompareExchange(ref remoteDeregisterSignalled, 1, 0) != 0)
+            {
+                return;
+            }
+
+            this.IsRegistered = false;
+            StopHeartbeatTimer();
+            RemoteDeregistered?.Invoke(detectedVia);
+        }
+
         // Timer used to periodically send heartbeats while registered
         private Timer? heartbeatTimer;
-        private readonly int HEARTBEAT_INTERVAL_MS = 55_000; //55 seconds, slightly less than 1 minute to ensure it is received.  Server is configured to allow up to 3 minutes between heartbeats before considering client disconnected.
+        // 15 seconds. Besides proving liveness, the heartbeat is how the client learns its
+        // registration was removed server-side (bot `remove` / expiry — issue #36), since the
+        // server can't push to the client; so this also bounds how long a bot-side `remove`
+        // takes to stop the app. The server's own liveness check (ping_clients) is time-based
+        // (stale after 1 minute), so a shorter interval here doesn't change when it alerts.
+        private readonly int HEARTBEAT_INTERVAL_MS = 15_000;
 
         private void StartHeartbeatTimer()
         {
