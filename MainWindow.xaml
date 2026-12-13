@@ -8,8 +8,8 @@
         Title="DWMB" Width="600" Icon="/DWMB32.png" Height="430">
     <Grid Background="WhiteSmoke">
         <!-- Header -->
-        <TextBlock Text="DWMB" FontSize="36" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="270,31,0,0"/>
-        <TextBlock Text="Don't Wallop Me Bro" FontSize="18" FontStyle="italic"  HorizontalAlignment="Left" VerticalAlignment="Top" Margin="244,81,0,0"/>
+        <TextBlock Text="DWMB" FontSize="36" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="270,74,0,0"/>
+        <TextBlock Text="Don't Wallop Me Bro" FontSize="18" FontStyle="italic"  HorizontalAlignment="Left" VerticalAlignment="Top" Margin="244,124,0,0"/>
         <Image HorizontalAlignment="Left" VerticalAlignment="Top" Height="200" Width="200" Margin="10,10,0,0" Source="/DWMB AutoPilot Icon.png"/>
         <TextBlock Text="Buy me a cup of coffee?" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,50,10,0"/>
         <Button x:Name="KofiButton"
@@ -25,23 +25,27 @@
                 ToolTip="Open my Ko‑fi page">
             <Image Source="/kofi_qrcode.png" Stretch="Uniform"/>
         </Button>
+        <Grid HorizontalAlignment="Left" Height="51" Margin="102,196,0,0" VerticalAlignment="Top" Width="464">
+            <TextBox x:Name="txtCallsign" Width="100" Height="20" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
+            <Label Content="Callsign" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="24,0,0,25"/>
+            <TextBox x:Name="txtRegCode" Width="324" Height="20" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="130,24,0,0"/>
+            <Label Content="Registration Code" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="248,0,0,25"/>
+
+
+        </Grid>
 
         <!-- Input Fields -->
-        <TextBox Name="txtCallsign" Width="100" Height="20" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="-350,0,0,100" Grid.ColumnSpan="2"/>
-        <Label Content="Callsign" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="-350,0,0,125" Grid.ColumnSpan="2"/>
         <!-- Registration code is intentionally a plain (unmasked) TextBox: the code is a
              disposable per-session token already shown to the user in Discord, so masking
              adds little and hurts usability (issue #13). -->
-        <TextBox Name="txtRegCode" Width="325" Height="20" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="150,0,0,100" Grid.ColumnSpan="2"/>
-        <Label Content="Registration Code" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="150,0,0,125" Grid.ColumnSpan="2"/>
 
 
         <!-- Alarm options, stacked so the repeat option can sit indented under the alarm
 		     sound it depends on. Positioned as a unit where the alarm checkbox alone used to
 		     be (the window is 30px taller than it was to make room for the second line). -->
-        <StackPanel HorizontalAlignment="Center"
-					VerticalAlignment="Center"
-					Margin="50,0,0,105">
+        <StackPanel HorizontalAlignment="Left"
+					VerticalAlignment="Top"
+					Margin="65,318,0,0">
             <!-- Local alarm sound: an additional, harder-to-miss alert alongside the Discord
 			     notification (Discord can be muted/backgrounded). Off by default; the alarm
 			     starts quiet and ramps up to full volume the longer it goes unacknowledged.
@@ -90,12 +94,12 @@
 				Content="Silence Alarm"
 				Width="206"
 				Height="42"
-				HorizontalAlignment="Center"
-				VerticalAlignment="Center"
+				HorizontalAlignment="Left"
+				VerticalAlignment="Top"
 				Click="btnSilenceAlarm_Click"
 				PreviewMouseLeftButtonDown="AlarmControl_PreviewMouseLeftButtonDown"
 				PreviewKeyDown="AlarmControl_PreviewKeyDown"
-				ToolTip="Immediately stop the alarm sound." Margin="50,0,0,0" />
+				ToolTip="Immediately stop the alarm sound." Margin="321,312,0,0" />
 
         <Expander Name="expAdvanced"
 				  Header="Advanced"
@@ -124,9 +128,9 @@
 
 
         <!-- Buttons -->
-        <Button Name="btnStart" Content="Start" Width="100" Height="40" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="-300,0,0,40" Click="btnStart_Click" Grid.ColumnSpan="2" ToolTip="Register and start forwarding!"/>
-        <Button Name="btnStop" Content="Pause" Width="100" Height="40" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,40" Click="btnStop_Click" Grid.Column="1" ToolTip="Pause / stop capturing and forwarding."/>
-        <Button Name="btnDeregister" Content="Deregister" Width="100" Height="40" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="+300,0,0,40" Click="btnDeregister_Click" Grid.ColumnSpan="2" ToolTip="Disconnect from the bot."/>
+        <Button Name="btnStart" Content="Start" Width="100" Height="40" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="104,245,0,0" Click="btnStart_Click" ToolTip="Register and start forwarding!"/>
+        <Button Name="btnStop" Content="Pause" Width="100" Height="40" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="250,245,0,0" Click="btnStop_Click" ToolTip="Pause / stop capturing and forwarding."/>
+        <Button Name="btnDeregister" Content="Deregister" Height="40" VerticalAlignment="Top" Margin="404,245,0,0" Click="btnDeregister_Click" ToolTip="Disconnect from the bot." HorizontalAlignment="Left" Width="100"/>
         <!-- Test button for debugging purposes -->
         <!--
         <Button Name="btnTest" Content="Server Test" Width="75" Height="20" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,5" Click="btnTest_Click" Grid.ColumnSpan="2" ToolTip="Run a simple test."/>
