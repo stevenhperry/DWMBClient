@@ -202,7 +202,15 @@ organized into folders that map to sub-namespaces:
   (once per instance) on a background thread; `DWMBClient` ignores signals from a
   stale `ApiManager`, and `MainWindow` marshals to the UI thread to `Stop()`,
   unlock inputs and show a dialog — teardown runs on the UI thread so it can't race
-  the buttons over the capture device. `Deregister` treats that 404 as success
+  the buttons over the capture device. **The `DWMBClient.RemoteDeregistered +=
+  OnRemoteDeregistered` line in `MainWindow`'s constructor is the only link** between
+  detection and teardown — a merge once dropped it and the client logged the
+  detection but kept capturing; `DWMBClient` now logs "No UI handler is subscribed"
+  if it's missing, so check for it after resolving constructor conflicts. The
+  teardown clears the registration-code box (the code is dead, as after Deregister)
+  and logs `UI teardown started/finished`. Heartbeat failures (first failure and
+  recovery, with HTTP status) and timer-thread exceptions reach `log.txt` via
+  `ApiManager.DiagnosticLog`. `Deregister` treats that 404 as success
   (already gone). Heartbeats are off while paused (issue #9), so a removal during a
   pause only surfaces as a failed registration on the next Start, which also
   unlocks the inputs.

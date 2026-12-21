@@ -32,6 +32,12 @@ namespace DWMB_AIO
             // Surface forwarding failures raised on the capture thread (issue #8).
             DWMBClient.ForwardStatusChanged += OnForwardStatusChanged;
 
+            // Stop and unlock when the registration is removed server-side, e.g. via the
+            // bot's `remove` command or expiry (issue #36). Without this subscription the
+            // client still detects the removal but nothing tears the session down;
+            // DWMBClient logs "[REMOTE-DEREGISTER] ... no UI handler" if it's ever missing.
+            DWMBClient.RemoteDeregistered += OnRemoteDeregistered;
+
             // Keep the Silence button and taskbar flash in sync with whether the alarm is
             // actually sounding — the flash is tied entirely to the alarm's own start/stop,
             // not raised independently, so it only happens when the (opt-in) alarm sound
@@ -245,7 +251,11 @@ namespace DWMB_AIO
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 DWMBClient.HandleRemoteDeregistration();
+                // The code belonged to the registration that was just removed and can't be
+                // reused, same as after a successful Deregister click (issue #37).
+                txtRegCode.Clear();
                 UnlockInputs();
+                // Also locks the alarm controls, silencing an alarm that's sounding.
                 UpdateStatus(DWMBClient.IsRegistered, DWMBClient.IsCapturing);
 
                 MessageBox.Show(
@@ -945,7 +955,27 @@ namespace DWMB_AIO
             }
 
             logger.Log($"[REMOTE-DEREGISTER] Registration removed server-side (detected via {detectedVia}); stopping capture.");
-            RemoteDeregistered?.Invoke();
+
+            Action? handler = RemoteDeregistered;
+            if (handler == null)
+            {
+                // A raise with no subscriber does nothing, silently: the session would keep
+                // capturing with the UI showing "Registered: True". Say so in the log.
+                logger.Log("[REMOTE-DEREGISTER] No UI handler is subscribed; capture was NOT stopped. " +
+                           "MainWindow's constructor must subscribe DWMBClient.RemoteDeregistered.");
+                return;
+            }
+
+            try
+            {
+                handler();
+            }
+            catch (Exception ex)
+            {
+                // Runs on the heartbeat-timer or capture thread, whose own catch blocks
+                // don't reach log.txt, so record it here.
+                logger.Log("[REMOTE-DEREGISTER] Failed to notify the UI: " + ex);
+            }
         }
 
         /// <summary>
@@ -954,7 +984,9 @@ namespace DWMB_AIO
         /// </summary>
         public static void HandleRemoteDeregistration()
         {
+            logger.Log("[REMOTE-DEREGISTER] UI teardown started.");
             Stop();
+            logger.Log("[REMOTE-DEREGISTER] UI teardown finished.");
         }
 
         /// <summary>Returns a consistent snapshot of the current forwarding health.</summary>
@@ -1022,6 +1054,9 @@ namespace DWMB_AIO
                     // mismatched (am, callsign) pair (issue #10).
                     ApiManager newAm = new ApiManager(strRegCode, strCallsignInput, environment);
                     newAm.RemoteDeregistered += detectedVia => OnApiManagerRemoteDeregistered(newAm, detectedVia);
+                    // Heartbeats run on a timer thread; route their failures to log.txt
+                    // (Console output is invisible in this WinExe).
+                    newAm.DiagnosticLog = msg => logger.Log(msg);
                     // Log which server this build/session is actually configured to hit.
                     // Not a secret (already recoverable from the compiled assembly) and
                     // essential for diagnosing a build that shipped with the ServerConfig

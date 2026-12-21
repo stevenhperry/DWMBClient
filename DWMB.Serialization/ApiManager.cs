@@ -67,6 +67,29 @@ namespace DWMB_AIO.DWMB.Serialization
         // heartbeat/forward detections can't raise it twice.
         private int remoteDeregisterSignalled;
 
+        /// <summary>
+        /// Optional sink for diagnostics from background work (heartbeat failures and
+        /// exceptions). This class has no logger of its own and the app is a WinExe, so
+        /// Console output is invisible; DWMBClient points this at its file logger.
+        /// </summary>
+        public Action<string>? DiagnosticLog { get; set; }
+
+        // Whether the previous heartbeat succeeded, so failures are logged once when they
+        // start (and once on recovery) instead of every 15 seconds during an outage.
+        private bool lastHeartbeatOk = true;
+
+        private void LogDiagnostic(string message)
+        {
+            try
+            {
+                DiagnosticLog?.Invoke(message);
+            }
+            catch
+            {
+                // Diagnostics must never break the heartbeat or forwarding path.
+            }
+        }
+
 
         [SetsRequiredMembers]
         public ApiManager(string token, string callsign, ServerEnvironment environment = ServerEnvironment.Production)
@@ -374,18 +397,26 @@ namespace DWMB_AIO.DWMB.Serialization
             var response = client.Execute(heartbeatRequest);
             if (response.IsSuccessful)
             {
-                Console.WriteLine(" -- Heartbeat successful.");
+                if (!lastHeartbeatOk)
+                {
+                    LogDiagnostic("[HEARTBEAT] Heartbeats succeeding again.");
+                }
+                lastHeartbeatOk = true;
             }
             else if (IsTokenNotRegistered(response))
             {
                 // The server no longer knows this token: the user removed it via the bot,
                 // or it expired. Tell the app so it stops capturing (issue #36).
-                Console.WriteLine(" -- Heartbeat: token no longer registered.");
                 SignalRemoteDeregistration("heartbeat");
             }
             else
             {
-                Console.WriteLine(" -- Heartbeat failed.");
+                if (lastHeartbeatOk)
+                {
+                    LogDiagnostic($"[HEARTBEAT] Heartbeat failed: HTTP {(int)response.StatusCode} {response.StatusCode}; " +
+                                  $"ErrorMessage={response.ErrorMessage}. Further failures are not logged until one succeeds.");
+                }
+                lastHeartbeatOk = false;
             }
         }
 
@@ -455,8 +486,9 @@ namespace DWMB_AIO.DWMB.Serialization
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($" -- Heartbeat exception: {ex.Message}");  // except we do not use console logging in the final product, so this is just for debugging purposes.  In production, we might want to log this to a file or other logging system.
-                    //TODO: add logging of heartbeat exceptions to a file or other logging system, since console logging is not used in the final product.
+                    // Includes anything thrown by RemoteDeregistered handlers, which run on
+                    // this thread. Console output is invisible in a WinExe, so log to file.
+                    LogDiagnostic("[HEARTBEAT-ERROR] " + ex);
                 }
             }, null, HEARTBEAT_INTERVAL_MS, HEARTBEAT_INTERVAL_MS);
         }
